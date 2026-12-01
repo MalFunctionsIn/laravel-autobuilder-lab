@@ -1,58 +1,153 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Laravel AutoBuilder Lab
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A small Laravel 13 app for trying out [Laravel AutoBuilder](https://github.com/Grazulex/laravel-autobuilder), a package for building business rules (flows) visually in the browser.
 
-## About Laravel
+It includes:
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- **A demo shop** at `/demo`: place orders on the left, and see alerts written by AutoBuilder flows appear on the right. The shop itself has no alert code.
+- **Four seeded flows**: *Demo: Big order alert*, *Demo: Payment webhook*, *Contact signup automation* and *Welcome new user*.
+- **A dev-login shortcut** at `/dev-login`, so you can open the AutoBuilder editor without building a login page.
+- **Feature tests** for the demo and the lab flows.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Requirements
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP 8.3 or newer, with the `pdo_sqlite` extension
+- Composer
+- Git
+- Node.js and npm (optional, only needed for the default welcome page at `/`)
 
-## Learning Laravel
+No MySQL or Redis is needed. The app uses SQLite.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Setup
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### 1. Clone the repository
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone https://github.com/MalFunctionsIn/laravel-autobuilder-lab.git
+cd laravel-autobuilder-lab
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### 2. Install PHP dependencies
 
-## Contributing
+```bash
+composer install
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### 3. Create the environment file and app key
 
-## Code of Conduct
+```bash
+cp .env.example .env
+php artisan key:generate
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+`.env.example` already sets `APP_ENV=local`, `DB_CONNECTION=sqlite` and `AUTOBUILDER_ASYNC=false`, so you don't need to change anything.
 
-## Security Vulnerabilities
+### 4. Create the database and tables
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+touch database/database.sqlite
+php artisan migrate
+```
 
-## License
+### 5. Seed the demo flows
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+php artisan db:seed --class=AutoBuilderDemoSeeder
+php artisan db:seed --class=AutoBuilderLabSeeder
+```
+
+### 6. Start the server
+
+```bash
+php artisan serve
+```
+
+The app is now running at http://127.0.0.1:8000.
+
+### 7. (Optional) Build the front-end assets
+
+Only the default welcome page at `/` needs this. The demo shop and the AutoBuilder editor work without it.
+
+```bash
+npm install
+npm run build
+```
+
+## Try it
+
+### Open the AutoBuilder editor
+
+Go to **http://127.0.0.1:8000/dev-login**.
+
+This logs you in as a lab user (`lab@example.test`) and opens the dashboard at `/autobuilder`. If you go to `/autobuilder` directly without logging in, you'll get a **401 Unauthorized** error, because the app has no login page.
+
+### Test the order flow
+
+1. Open **http://127.0.0.1:8000/demo** in a second tab.
+2. Click **₹2,500**. A blue **New order** alert appears, and the order stays `pending`.
+3. Click **₹12,000**. A red **Big order!** alert appears, and the order is marked `priority`.
+
+The rule is that orders above ₹5,000 are big orders.
+
+### Change the rule live
+
+1. In the editor, open **Demo: Big order alert**.
+2. Click the **Field Greater Than** box, change the value from `5000` to `1000`, then click **Save**.
+3. Back on `/demo`, click **₹2,500** again. It's now a red **Big order!** alert.
+
+No code change, deploy or restart is needed.
+
+### Test the payment webhook
+
+```bash
+# Failed payment: red "Payment failed" alert
+curl -X POST http://127.0.0.1:8000/autobuilder/webhook/payment \
+  -H "Content-Type: application/json" \
+  -d '{"order_id": 2, "status": "failed", "reason": "card declined"}'
+
+# Successful payment: green "Payment received" alert
+curl -X POST http://127.0.0.1:8000/autobuilder/webhook/payment \
+  -H "Content-Type: application/json" \
+  -d '{"order_id": 1, "status": "paid", "amount": 2500}'
+```
+
+Each call returns a JSON reply such as `{"received": true, "order_id": "1", "status": "paid"}`, and the alert appears on `/demo`.
+
+### See the run history
+
+In the editor, open a flow and click **History**. Every run is listed with its payload, variables and a log of each step.
+
+## Reset the demo
+
+- **Clear orders and alerts:** click **Reset demo** at the top of `/demo`.
+- **Restore the demo flows** (threshold back to 5000, both flows active):
+
+  ```bash
+  php artisan db:seed --class=AutoBuilderDemoSeeder
+  ```
+
+## Run the tests
+
+```bash
+php artisan test --compact
+```
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `401 Unauthorized` on `/autobuilder` | You're not logged in. Open `/dev-login`. |
+| `/dev-login` returns 404 | `APP_ENV` must be `local` or `testing`. Check `.env`, then run `php artisan config:clear`. |
+| Order is saved but no alert appears | The flow is switched off. Activate it on the dashboard, or re-run the demo seeder. |
+| Alerts only appear after a delay, or not at all | `AUTOBUILDER_ASYNC` is `true`, so flows run on the queue. Set it to `false` in `.env` and run `php artisan config:clear`, or start a worker with `php artisan queue:work`. |
+| ₹2,500 shows a red alert straight away | The threshold is still `1000` from an earlier test. Re-run the demo seeder. |
+| Webhook returns 404 | The *Demo: Payment webhook* flow is inactive, or the path in the URL isn't `payment`. |
+| Webhook returns 405 | Use `POST` (`curl -X POST`), not `GET`. |
+| `Unable to locate file in Vite manifest` on `/` | Run `npm install && npm run build`. |
+| `database/database.sqlite` does not exist | Run `touch database/database.sqlite`, then `php artisan migrate`. |
+
+## Notes
+
+- `/dev-login` and `/demo` are only registered when `APP_ENV` is `local` or `testing`. They are lab shortcuts, not for production.
+- Before using AutoBuilder in a real app, define the `access-autobuilder` gate. Otherwise every logged-in user can open the editor and change rules.
+- In production, flows normally run on the queue (`AUTOBUILDER_ASYNC=true`), so keep a queue worker running.
